@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binary Breakout - Escape Room</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        mono: ['"Share Tech Mono"', 'monospace'],
+                        display: ['"Orbitron"', 'sans-serif'],
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #0f172a; color: white; user-select: none; }
+        
+        /* Room Backgrounds */
+        .room-bg-0 { background: radial-gradient(circle at center, #334155, #0f172a); border-top: 20px solid #475569; border-bottom: 20px solid #1e293b; }
+        .room-bg-1 { background: linear-gradient(180deg, #020617 0%, #0f172a 100%); background-image: repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(34, 197, 94, 0.05) 40px, rgba(34, 197, 94, 0.05) 80px); }
+        .room-bg-2 { background: radial-gradient(circle at center, #1e293b, #020617); border: 10px solid #0f172a; }
+        .room-bg-3 { background: radial-gradient(circle at center, #3b0764, #000000); background-image: radial-gradient(circle at 50% 50%, rgba(147, 51, 234, 0.2) 0%, transparent 50%), linear-gradient(0deg, rgba(0,0,0,0.8) 0%, transparent 100%); }
+
+        /* Interactable Elements */
+        .interactable { cursor: pointer; transition: all 0.2s; filter: drop-shadow(0 0 10px rgba(34, 197, 94, 0.5)); }
+        .interactable:hover { transform: scale(1.05); filter: drop-shadow(0 0 20px rgba(34, 197, 94, 0.8)); }
+        
+        /* Specific Room Graphics */
+        .door { transition: all 1s ease-in-out; }
+        .door-open { transform: translateX(100%); opacity: 0; }
+        .vault-door { transition: transform 2s ease-in-out; }
+        .vault-door-open { transform: rotate(90deg) translateX(50%); }
+
+        /* Modal specific */
+        .glass-panel { background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px); border: 1px solid rgba(51, 65, 85, 0.8); }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col font-mono">
+
+    <!-- GAME UI LAYER -->
+    <div id="game-ui" class="absolute top-0 left-0 w-full p-4 z-10 flex justify-between items-start pointer-events-none">
+        <div>
+            <h1 class="font-display text-2xl text-green-400 drop-shadow-[0_0_8px_rgba(34,197,94,0.8)]">BINARY_BREAKOUT</h1>
+            <p id="sector-title" class="text-slate-300 text-lg mt-1"></p>
+        </div>
+        <div id="progress-indicator" class="flex gap-2 font-display text-slate-500">
+            <!-- Populated by JS -->
+        </div>
+    </div>
+
+    <!-- ROOM LAYER -->
+    <div id="room-container" class="w-full h-full relative flex items-center justify-center overflow-hidden">
+        <!-- Room content injected here -->
+    </div>
+
+    <!-- HACKING MODAL LAYER -->
+    <div id="puzzle-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm transition-opacity">
+        <div class="glass-panel w-full max-w-5xl h-[90vh] md:h-auto max-h-[90vh] rounded-xl flex flex-col shadow-2xl overflow-hidden pointer-events-auto flex-col lg:flex-row">
+            
+            <!-- Left Side: Terminal -->
+            <div class="flex-1 flex flex-col p-6 overflow-y-auto">
+                <div class="flex justify-between items-center mb-6 border-b border-slate-700 pb-4">
+                    <h2 class="text-2xl font-display text-green-400 flex items-center gap-2">
+                        <i class="ph ph-terminal-window"></i> OVERRIDE TERMINAL
+                    </h2>
+                    <button onclick="closePuzzle()" class="text-slate-400 hover:text-white transition-colors">
+                        <i class="ph ph-x text-2xl"></i>
+                    </button>
+                </div>
+
+                <div class="bg-slate-900 rounded-lg p-4 mb-6 border border-slate-800">
+                    <p id="puzzle-story" class="text-slate-300 mb-2"></p>
+                    <p id="puzzle-hint" class="text-blue-400 text-sm flex items-start gap-2">
+                        <i class="ph ph-info mt-0.5"></i> <span id="hint-text"></span>
+                    </p>
+                </div>
+
+                <!-- The Math Grid -->
+                <div class="bg-black/50 rounded-lg p-6 flex flex-col items-center justify-center border border-slate-700 relative mb-4">
+                    <!-- Overlay for Success -->
+                    <div id="success-overlay" class="hidden absolute inset-0 bg-green-900/90 z-10 flex flex-col items-center justify-center rounded-lg">
+                        <i class="ph ph-check-circle text-6xl text-green-400 mb-4 animate-bounce"></i>
+                        <h2 class="text-3xl font-display text-white mb-6">SECURITY BYPASSED</h2>
+                        <button onclick="closePuzzle()" class="px-8 py-3 bg-green-500 hover:bg-green-400 text-black font-bold rounded shadow-[0_0_15px_rgba(34,197,94,0.5)] transition-all hover:scale-105">
+                            RETURN TO ROOM
+                        </button>
+                    </div>
+
+                    <div id="math-grid" class="grid grid-cols-10 gap-x-2 gap-y-3 w-full max-w-lg">
+                        <!-- Injected by JS -->
+                    </div>
+                </div>
+
+                <!-- Error Message -->
+                <div id="error-box" class="hidden mb-4 p-3 bg-red-900/30 border border-red-500/50 rounded flex items-center gap-3 text-red-400">
+                    <i class="ph ph-warning-circle text-2xl shrink-0"></i>
+                    <span id="error-msg"></span>
+                </div>
+
+                <div class="flex gap-4 mt-auto">
+                    <button onclick="resetGrid()" class="flex-1 py-3 border border-slate-600 hover:bg-slate-800 text-slate-300 rounded transition-colors font-bold">
+                        CLEAR
+                    </button>
+                    <button onclick="checkAnswer()" class="flex-[2] py-3 bg-green-600 hover:bg-green-500 text-white font-display rounded shadow-[0_0_15px_rgba(34,197,94,0.3)] transition-all font-bold tracking-widest text-lg">
+                        EXECUTE
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Side: Cheat Sheet -->
+            <div class="w-full lg:w-80 bg-slate-900 border-l border-slate-700 p-6 flex flex-col overflow-y-auto">
+                <h3 class="text-xl font-display text-yellow-500 mb-4 flex items-center gap-2 border-b border-slate-700 pb-2">
+                    <i class="ph ph-warning"></i> CHEAT SHEET
+                </h3>
+                
+                <div class="space-y-3 flex-1">
+                    <div class="bg-black p-3 rounded border border-slate-800 flex justify-between items-center">
+                        <span class="text-slate-400">0 + 0 =</span>
+                        <span class="text-2xl font-bold text-blue-400">0</span>
+                    </div>
+                    <div class="bg-black p-3 rounded border border-slate-800 flex justify-between items-center">
+                        <span class="text-slate-400">1 + 0 =</span>
+                        <span class="text-2xl font-bold text-green-400">1</span>
+                    </div>
+                    <div class="bg-black p-3 rounded border border-slate-800 flex flex-col">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-slate-400">1 + 1 =</span>
+                            <span class="text-2xl font-bold text-orange-400">0</span>
+                        </div>
+                        <span class="text-xs text-orange-500/70 text-right">↳ CARRY 1</span>
+                    </div>
+                    <div class="bg-black p-3 rounded border border-slate-800 border-l-2 border-l-red-500 flex flex-col">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-slate-400 text-sm">1 + 1 + 1 <span class="text-xs opacity-50">(carry)</span> =</span>
+                            <span class="text-2xl font-bold text-red-400">1</span>
+                        </div>
+                        <span class="text-xs text-red-500/70 text-right">↳ CARRY 1</span>
+                    </div>
+                </div>
+
+                <div class="mt-6 p-3 bg-black/50 rounded border border-slate-800 text-sm text-slate-400">
+                    <ul class="space-y-1 list-disc pl-4">
+                        <li>Click <strong>_</strong> to toggle 1 or 0.</li>
+                        <li>Click circles above to mark carries.</li>
+                        <li>Work from <strong>RIGHT</strong> to <strong>LEFT</strong>.</li>
+                        <li>Don't forget the 9th bit on the left!</li>
+                    </ul>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- END GAME SCREEN -->
+    <div id="end-screen" class="hidden absolute inset-0 z-[100] bg-black flex flex-col items-center justify-center p-6 text-center">
+        <i class="ph ph-lock-key-open text-8xl text-green-400 mb-6 drop-shadow-[0_0_20px_rgba(34,197,94,0.8)]"></i>
+        <h1 class="text-5xl md:text-7xl font-display text-white mb-4 tracking-widest">SYSTEM ESCAPED</h1>
+        <p class="text-xl text-slate-400 max-w-2xl mb-8 leading-relaxed">
+            All security sectors bypassed successfully. Your knowledge of binary addition has granted you total system access.
+        </p>
+        <button onclick="startGame()" class="px-8 py-4 bg-transparent border-2 border-green-500 text-green-400 hover:bg-green-500 hover:text-black font-display text-xl rounded transition-all">
+            REBOOT SYSTEM
+        </button>
+    </div>
+
+    <script>
+        // --- GAME DATA ---
+        const STAGES = [
+            {
+                id: 1,
+                title: "Sector 1: The Airlock",
+                story: "The physical airlock door is jammed! Bypass the panel by adding these two basic data streams together. No carries are needed here.",
+                num1: "00100100", // 36
+                num2: "01010010", // 82
+                ans:  "001110110", // 118
+                hint: "Just add the numbers straight down. 0+0=0, 1+0=1."
+            },
+            {
+                id: 2,
+                title: "Sector 2: Server Room",
+                story: "Now we are in the server room. The firewall requires a calculation with a CARRY bit. Remember: 1 + 1 = 0, carry the 1.",
+                num1: "00001100", // 12
+                num2: "00000100", // 4
+                ans:  "000010000", // 16
+                hint: "Watch out for the 1+1 in the third column from the right! Use the small carry circles above to keep track."
+            },
+            {
+                id: 3,
+                title: "Sector 3: The Vault Door",
+                story: "Almost out! This vault lock requires a massive power surge. The numbers will carry over into the brand new 9th bit on the far left!",
+                num1: "10000000", // 128
+                num2: "10000000", // 128
+                ans:  "100000000", // 256
+                hint: "What happens when you add the leftmost 1 + 1? It overflows into the 9th bit!"
+            },
+            {
+                id: 4,
+                title: "Sector 4: Mainframe Core",
+                story: "The final barrier! This triggers a chain reaction of carries! Take it one column at a time from right to left.",
+                num1: "00111111", // 63
+                num2: "00000001", // 1
+                ans:  "001000000", // 64
+                hint: "1+1=0 carry 1. Then the next column is 1+0 + the carry(1) = 0 carry 1. It cascades!"
+            }
+        ];
+
+        // --- STATE ---
+        let currentStage = 0;
+        let isStageCleared = false;
+        let userAnswer = Array(9).fill("");
+        let carries = Array(9).fill("");
+        let errorColIndex = -1;
+
+        // --- DOM ELEMENTS ---
+        const roomContainer = document.getElementById('room-container');
+        const puzzleModal = document.getElementById('puzzle-modal');
+        const sectorTitle = document.getElementById('sector-title');
+        const progressIndicator = document.getElementById('progress-indicator');
+        const mathGrid = document.getElementById('math-grid');
+        const errorBox = document.getElementById('error-box');
+        const errorMsg = document.getElementById('error-msg');
+        const successOverlay = document.getElementById('success-overlay');
+
+        // --- INITIALIZATION ---
+        function startGame() {
+            currentStage = 0;
+            document.getElementById('end-screen').classList.add('hidden');
+            loadStage();
+        }
+
+        function loadStage() {
+            isStageCleared = false;
+            resetGrid();
+            renderHeader();
+            renderRoom();
+            renderPuzzleContent();
+        }
+
+        function renderHeader() {
+            const stage = STAGES[currentStage];
+            sectorTitle.innerText = stage.title;
+            
+            progressIndicator.innerHTML = STAGES.map((s, idx) => `
+                <div class="flex items-center gap-1 ${idx === currentStage ? 'text-green-400' : idx < currentStage ? 'text-green-800' : 'text-slate-700'}">
+                    <i class="ph ${idx < currentStage ? 'ph-check-circle' : idx === currentStage ? 'ph-circle-notch animate-spin' : 'ph-circle'}"></i>
+                    <span class="hidden md:inline">S${idx+1}</span>
+                </div>
+            `).join('');
+        }
+
+        // --- POINT AND CLICK ROOM RENDERING ---
+        function renderRoom() {
+            roomContainer.className = `w-full h-full relative flex items-center justify-center overflow-hidden room-bg-${currentStage}`;
+            
+            let roomHTML = '';
+            
+            if (currentStage === 0) {
+                // Airlock
+                roomHTML = `
+                    <div class="absolute inset-0 flex flex-col items-center justify-end pb-20">
+                        <div class="relative w-64 h-96 bg-slate-800 border-8 border-slate-600 rounded-t-lg shadow-2xl flex items-center justify-center overflow-hidden">
+                            <!-- Left Door -->
+                            <div id="room-door-left" class="absolute left-0 top-0 bottom-0 w-1/2 bg-slate-700 border-r-2 border-slate-900 door flex items-center justify-end pr-2"><div class="w-2 h-16 bg-slate-800 rounded"></div></div>
+                            <!-- Right Door -->
+                            <div id="room-door-right" class="absolute right-0 top-0 bottom-0 w-1/2 bg-slate-700 border-l-2 border-slate-900 door flex items-center justify-start pl-2"><div class="w-2 h-16 bg-slate-800 rounded"></div></div>
+                        </div>
+                        <div class="absolute right-1/4 top-1/2 -translate-y-1/2 flex flex-col items-center gap-2">
+                            <div class="w-16 h-24 bg-slate-800 border-2 border-slate-600 rounded flex flex-col items-center justify-center gap-1 ${isStageCleared ? '' : 'interactable animate-pulse'}" onclick="${isStageCleared ? '' : 'openPuzzle()'}">
+                                <div class="w-10 h-6 bg-slate-950 rounded mb-1 border border-slate-700 flex items-center justify-center">
+                                    <div class="w-2 h-2 rounded-full ${isStageCleared ? 'bg-green-500 shadow-[0_0_5px_#22c55e]' : 'bg-red-500 shadow-[0_0_5px_#ef4444]'}"></div>
+                                </div>
+                                <div class="grid grid-cols-3 gap-0.5"><div class="w-2 h-2 bg-slate-600"></div><div class="w-2 h-2 bg-slate-600"></div><div class="w-2 h-2 bg-slate-600"></div><div class="w-2 h-2 bg-slate-600"></div><div class="w-2 h-2 bg-slate-600"></div><div class="w-2 h-2 bg-slate-600"></div></div>
+                            </div>
+                            ${!isStageCleared ? '<p class="text-green-400 font-display text-sm drop-shadow-[0_0_5px_#22c55e]">CLICK PANEL</p>' : ''}
+                        </div>
+                    </div>
+                `;
+            } else if (currentStage === 1) {
+                // Server Room
+                roomHTML = `
+                    <div class="absolute w-full h-full flex justify-around items-end pb-10 px-10">
+                        <div class="w-32 h-3/4 bg-slate-900 border-x-4 border-t-4 border-slate-800 flex flex-col gap-2 p-2">
+                            ${Array(8).fill('<div class="h-6 w-full bg-slate-950 border border-slate-800 flex items-center px-2 gap-1"><div class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div><div class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" style="animation-delay: 0.2s"></div></div>').join('')}
+                        </div>
+                        <div class="relative z-10 flex flex-col items-center mb-10">
+                            <div class="w-48 h-32 bg-slate-900 border-4 border-slate-700 rounded shadow-2xl flex items-center justify-center overflow-hidden mb-2 ${isStageCleared ? '' : 'interactable'}" onclick="${isStageCleared ? '' : 'openPuzzle()'}">
+                                ${isStageCleared ? 
+                                    '<div class="text-green-500 font-display text-2xl text-center w-full bg-slate-950 h-full flex items-center justify-center">BYPASSED</div>' : 
+                                    '<div class="text-green-500 font-mono text-xs w-full h-full bg-slate-950 p-2 opacity-50 overflow-hidden">ERR: FIREWALL BLOCK<br/>AWAITING OVERRIDE...<br/><span class="animate-pulse">_</span></div>'
+                                }
+                            </div>
+                            <div class="w-64 h-8 bg-slate-800 border-2 border-slate-700 transform perspective-1000 rotate-x-45 rounded"></div>
+                            ${!isStageCleared ? '<p class="text-green-400 font-display text-sm mt-4 drop-shadow-[0_0_5px_#22c55e]">ACCESS TERMINAL</p>' : ''}
+                        </div>
+                         <div class="w-32 h-3/4 bg-slate-900 border-x-4 border-t-4 border-slate-800 flex flex-col gap-2 p-2 relative">
+                             ${isStageCleared ? '' : '<div id="server-laser" class="absolute -left-full top-1/2 w-[200%] h-1 bg-red-500 shadow-[0_0_15px_#ef4444] opacity-50"></div>'}
+                             ${Array(8).fill('<div class="h-6 w-full bg-slate-950 border border-slate-800 flex items-center px-2 gap-1"><div class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div></div>').join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (currentStage === 2) {
+                // Vault
+                roomHTML = `
+                    <div class="flex flex-col items-center justify-center w-full h-full relative">
+                        <!-- Vault Background structure -->
+                        <div class="w-96 h-96 rounded-full border-[20px] border-slate-700 bg-slate-800 flex items-center justify-center relative overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.8)]">
+                            <!-- Inside the vault (revealed when open) -->
+                            <div class="absolute inset-0 bg-yellow-500/20 shadow-[inset_0_0_50px_#eab308] flex items-center justify-center">
+                                <i class="ph-fill ph-database text-6xl text-yellow-500 opacity-20"></i>
+                            </div>
+                            <!-- The actual door -->
+                            <div id="room-door-vault" class="absolute inset-0 bg-slate-600 rounded-full border-4 border-slate-500 flex items-center justify-center vault-door">
+                                <div class="w-64 h-64 rounded-full border-4 border-slate-700 flex items-center justify-center relative">
+                                    <div class="w-32 h-32 rounded-full border-8 border-slate-800 bg-slate-700 relative flex items-center justify-center">
+                                        <div class="absolute w-full h-4 bg-slate-800"></div>
+                                        <div class="absolute h-full w-4 bg-slate-800"></div>
+                                        <div class="w-16 h-16 rounded-full bg-slate-900 border-4 border-slate-800 z-10"></div>
+                                    </div>
+                                    <div class="absolute top-0 w-8 h-8 rounded-full bg-slate-800 -mt-4"></div>
+                                    <div class="absolute bottom-0 w-8 h-8 rounded-full bg-slate-800 -mb-4"></div>
+                                    <div class="absolute left-0 w-8 h-8 rounded-full bg-slate-800 -ml-4"></div>
+                                    <div class="absolute right-0 w-8 h-8 rounded-full bg-slate-800 -mr-4"></div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Terminal Pedestal -->
+                        <div class="absolute bottom-10 right-1/4 flex flex-col items-center">
+                            <div class="w-24 h-24 bg-slate-900 border-2 border-slate-700 rounded-lg flex items-center justify-center shadow-lg ${isStageCleared ? '' : 'interactable'}" onclick="${isStageCleared ? '' : 'openPuzzle()'}">
+                                <i class="ph ph-fingerprint text-5xl ${isStageCleared ? 'text-green-500 shadow-green-500/50' : 'text-blue-500 animate-pulse'}"></i>
+                            </div>
+                            <div class="w-12 h-32 bg-slate-800 border-x-2 border-slate-700 mt-[-5px]"></div>
+                        </div>
+                    </div>
+                `;
+            } else if (currentStage === 3) {
+                // Mainframe Core
+                roomHTML = `
+                    <div class="flex flex-col items-center justify-center w-full h-full relative">
+                        <!-- Core -->
+                        <div class="relative w-64 h-64 flex items-center justify-center">
+                            <!-- Energy rings -->
+                            <div class="absolute w-full h-full border border-purple-500/30 rounded-full animate-[spin_10s_linear_infinite]"></div>
+                            <div class="absolute w-48 h-48 border-2 border-purple-400/50 rounded-full animate-[spin_7s_linear_reverse_infinite] transform rotate-45"></div>
+                            
+                            <!-- Central Diamond -->
+                            <div id="mainframe-core" class="w-24 h-24 bg-purple-600 rotate-45 flex items-center justify-center shadow-[0_0_50px_#9333ea] transition-all duration-1000 ${isStageCleared ? 'bg-green-500 shadow-[0_0_100px_#22c55e] scale-150' : ''}">
+                                <div class="w-16 h-16 bg-purple-800 rotate-45 ${isStageCleared ? 'bg-green-700' : ''}"></div>
+                            </div>
+                        </div>
+
+                        <!-- Floating Interface -->
+                        <div class="absolute bottom-20 flex flex-col items-center">
+                            <div class="px-8 py-4 bg-black/50 backdrop-blur-md border border-purple-500/50 rounded-lg shadow-[0_0_20px_rgba(168,85,247,0.3)] ${isStageCleared ? '' : 'interactable'}" onclick="${isStageCleared ? '' : 'openPuzzle()'}">
+                                <span class="font-display text-xl ${isStageCleared ? 'text-green-400' : 'text-purple-400 animate-pulse'}">
+                                    ${isStageCleared ? 'SYSTEM OVERRIDE COMPLETE' : '<i class="ph ph-code"></i> INITIALIZE OVERRIDE'}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Next button if cleared
+            if (isStageCleared) {
+                roomHTML += `
+                    <div class="absolute inset-x-0 bottom-10 flex justify-center animate-bounce">
+                        <button onclick="nextStage()" class="px-8 py-3 bg-white text-black font-display text-xl rounded shadow-[0_0_20px_rgba(255,255,255,0.8)] hover:bg-slate-200 transition-colors flex items-center gap-2">
+                            PROCEED TO NEXT SECTOR <i class="ph ph-arrow-right-bold"></i>
+                        </button>
+                    </div>
+                `;
+            }
+
+            roomContainer.innerHTML = roomHTML;
+
+            // Trigger animations if cleared
+            if (isStageCleared) {
+                setTimeout(() => {
+                    const dl = document.getElementById('room-door-left');
+                    const dr = document.getElementById('room-door-right');
+                    const dv = document.getElementById('room-door-vault');
+                    if (dl) dl.classList.add('door-open');
+                    if (dr) dr.classList.add('door-open');
+                    if (dv) dv.classList.add('vault-door-open');
+                }, 100);
+            }
+        }
+
+        // --- PUZZLE LOGIC ---
+        function openPuzzle() {
+            if (isStageCleared) return;
+            const stage = STAGES[currentStage];
+            document.getElementById('puzzle-story').innerText = stage.story;
+            document.getElementById('hint-text').innerText = stage.hint;
+            successOverlay.classList.add('hidden');
+            puzzleModal.classList.remove('hidden');
+            renderPuzzleGrid();
+        }
+
+        function closePuzzle() {
+            puzzleModal.classList.add('hidden');
+            if (isStageCleared) {
+                renderRoom(); // re-render to show open doors and next button
+            }
+        }
+
+        function resetGrid() {
+            userAnswer = Array(9).fill("");
+            carries = Array(9).fill("");
+            hideError();
+            renderPuzzleGrid();
+        }
+
+        function hideError() {
+            errorBox.classList.add('hidden');
+            errorColIndex = -1;
+        }
+
+        function showError(msg, colIndex) {
+            errorMsg.innerText = msg;
+            errorBox.classList.remove('hidden');
+            errorColIndex = colIndex;
+            renderPuzzleGrid(); // To highlight the error column
+        }
+
+        function toggleAnswer(index) {
+            if (isStageCleared) return;
+            if (userAnswer[index] === "") userAnswer[index] = "1";
+            else if (userAnswer[index] === "1") userAnswer[index] = "0";
+            else userAnswer[index] = "";
+            hideError();
+            renderPuzzleGrid();
+        }
+
+        function toggleCarry(index) {
+            if (isStageCleared) return;
+            carries[index] = carries[index] === "" ? "1" : "";
+            renderPuzzleGrid();
+        }
+
+        function checkAnswer() {
+            if (userAnswer.includes("")) {
+                showError("SYSTEM ERROR: Please fill in all 9 bits! Click the '_' boxes.", -1);
+                return;
+            }
+
+            const stage = STAGES[currentStage];
+            const userStr = userAnswer.join("");
+            const expected = stage.ans;
+
+            if (userStr === expected) {
+                isStageCleared = true;
+                hideError();
+                successOverlay.classList.remove('hidden');
+            } else {
+                // Check right to left
+                for (let i = 8; i >= 0; i--) {
+                    if (userStr[i] !== expected[i]) {
+                        const colNum = 9 - i; // 1-indexed from right
+                        showError(`ACCESS DENIED: Error detected. Double check column ${colNum} (counting from the right).`, i);
+                        return;
+                    }
+                }
+            }
+        }
+
+        function nextStage() {
+            if (currentStage < STAGES.length - 1) {
+                currentStage++;
+                loadStage();
+            } else {
+                roomContainer.innerHTML = '';
+                document.getElementById('end-screen').classList.remove('hidden');
+            }
+        }
+
+        // --- GRID RENDERING ---
+        function renderPuzzleContent() {
+            const stage = STAGES[currentStage];
+            document.getElementById('puzzle-story').innerText = stage.story;
+            document.getElementById('hint-text').innerText = stage.hint;
+            renderPuzzleGrid();
+        }
+
+        function renderPuzzleGrid() {
+            const stage = STAGES[currentStage];
+            let html = '';
+
+            // ROW 1: Carries
+            html += `<div class="flex items-center justify-center"></div>`; // Operator space
+            carries.forEach((val, idx) => {
+                if (idx === 8) {
+                    html += `<div></div>`; // No carry box for first column
+                } else {
+                    const isActive = val === "1";
+                    html += `
+                        <div class="flex justify-center mb-1">
+                            <button onclick="toggleCarry(${idx})" class="w-8 h-8 rounded-full border-2 text-sm font-bold flex items-center justify-center transition-all hover:scale-110 ${isActive ? 'border-orange-500 bg-orange-500/20 text-orange-400 shadow-[0_0_8px_rgba(249,115,22,0.4)]' : 'border-slate-600 text-slate-500 hover:border-slate-400 hover:text-slate-300'}">
+                                ${isActive ? '1' : '+'}
+                            </button>
+                        </div>
+                    `;
+                }
+            });
+
+            // ROW 2: Num 1
+            html += `<div class="flex items-center justify-center"></div>`; // Op space
+            html += `<div class="flex items-center justify-center"></div>`; // 9th bit space
+            stage.num1.split('').forEach(bit => {
+                html += `<div class="flex items-center justify-center text-3xl font-bold text-slate-200">${bit}</div>`;
+            });
+
+            // ROW 3: Num 2
+            html += `<div class="flex items-center justify-center text-3xl text-slate-500 font-bold">+</div>`;
+            html += `<div class="flex items-center justify-center"></div>`; // 9th bit space
+            stage.num2.split('').forEach(bit => {
+                html += `<div class="flex items-center justify-center text-3xl font-bold text-slate-200">${bit}</div>`;
+            });
+
+            // Divider
+            html += `<div class="col-span-10 h-1 bg-slate-600 my-2 rounded"></div>`;
+
+            // ROW 4: User Answer
+            html += `<div class="flex items-center justify-center text-3xl text-slate-500 font-bold">=</div>`;
+            userAnswer.forEach((val, idx) => {
+                const isError = errorColIndex === idx;
+                const isEmpty = val === "";
+                const isOne = val === "1";
+                
+                let btnClass = "w-10 h-14 rounded border-2 flex items-center justify-center text-2xl font-black transition-all cursor-pointer ";
+                
+                if (isError) {
+                    btnClass += "border-red-500 text-red-500 bg-red-500/10 shadow-[0_0_15px_rgba(239,68,68,0.6)] animate-pulse";
+                } else if (isEmpty) {
+                    btnClass += "border-slate-600 bg-black text-slate-600 hover:border-slate-400";
+                } else if (isOne) {
+                    btnClass += "border-green-500 bg-green-500/10 text-green-400 shadow-[0_0_10px_rgba(34,197,94,0.3)]";
+                } else {
+                    btnClass += "border-blue-500 bg-blue-500/10 text-blue-400 shadow-[0_0_10px_rgba(59,130,246,0.3)]";
+                }
+
+                html += `
+                    <div class="flex justify-center">
+                        <button onclick="toggleAnswer(${idx})" class="${btnClass}">
+                            ${isEmpty ? '_' : val}
+                        </button>
+                    </div>
+                `;
+            });
+
+            // Column Labels
+            html += `<div class="grid col-span-10 grid-cols-10 gap-x-2 mt-2 text-center opacity-30 select-none">`;
+            html += `<div></div>`;
+            [9,8,7,6,5,4,3,2,1].forEach(num => {
+                html += `<div class="text-[10px]">Col ${num}</div>`;
+            });
+            html += `</div>`;
+
+            mathGrid.innerHTML = html;
+        }
+
+        // --- STARTUP ---
+        startGame();
+    </script>
+</body>
+</html>
